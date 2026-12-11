@@ -1,0 +1,52 @@
+{
+  "name": "robo-island",
+  "version": "0.1.0",
+  "description": "Robo Island: a free Dynamic Island for Windows with music, AI chat, focus timer and a live monitor for Claude Code and Codex",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "test": "node --test tests/",
+    "dist": "electron-builder --win portable"
+  },
+  "keywords": [
+    "electron",
+    "windows",
+    "dynamic-island",
+    "claude-code",
+    "codex",
+    "ai-assistant"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "local.robo.island",
+    "productName": "Robo Island",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "island.html",
+      "assets/**",
+      "src/**",
+      "tools/**",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "src/main/*.ps1",
+      "tools/**"
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "assets/icon.png"
+    },
+    "portable": {
+      "artifactName": "Robo-Island-${version}-portable.exe"
+    }
+  }
+}

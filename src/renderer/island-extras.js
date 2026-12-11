@@ -36,6 +36,7 @@
   }).catch(() => {});
 
   window.roboStatus.add(30, () => {
+    if (pref('battery', 'on') === 'off') return null;
     if (!battery || battery.charging || battery.level > 15 || battery.level === 100) return null;
     return { text: `Battery low · ${battery.level}%`, color: battery.level <= 7 ? '#ff6b6b' : '#ffb347' };
   });
@@ -70,7 +71,7 @@
   window.robo.onVolume?.(v => {
     const changed = volume && (v.level !== volume.level || v.muted !== volume.muted);
     volume = v;
-    if (changed) { volumeShownAt = performance.now(); window.__roboPeek?.(1600); }
+    if (changed && pref('volume-hud', 'on') !== 'off') { volumeShownAt = performance.now(); window.__roboPeek?.(1600); }
   });
   window.robo.volumeGet?.().then(v => { if (v && v.level != null) volume = v; }).catch(() => {});
   window.roboVolume = () => volume;
@@ -80,6 +81,11 @@
     const bars = Math.round(volume.level / 10);
     return { text: `${volume.muted ? '🔇' : '🔊'} ${'▮'.repeat(bars)}${'▯'.repeat(10 - bars)} ${volume.level}%`, color: '#dce4da' };
   });
+
+  // ---- Window prefs + clipboard switch on start ------------------------------
+  window.robo.setIslandStyle(pref('style', 'attached'));
+  window.robo.setIslandScale(Number(pref('scale', '1')));
+  if (pref('clipboard', 'on') === 'off') window.robo.clipboardWatch(false);
 
   // ---- Own links on Home (up to 4) -------------------------------------------
   window.roboLinks = {

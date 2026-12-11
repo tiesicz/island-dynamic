@@ -1,4 +1,4 @@
-// Robo Island shell: one canvas with an island that rests, peeks and opens, plus a registry for app views.
+// Island Dynamic shell: one canvas with an island that rests, peeks and opens, plus a registry for app views.
 // Globals used by views and ui-kit: canvas, ctx, hit, pointer, soundEnabled, inside, box, text, monoText, sound, drawRobo.
 'use strict';
 
@@ -140,7 +140,7 @@ function drawRobo(cx, cy, d) {
 
 // ---- Island state --------------------------------------------------------------
 
-const SIZE = { restW: 116, restH: 32, peekW: 300, peekH: 36, openW: 600, homeH: 196, top: 46, side: 24, bottom: 22 };
+const SIZE = { restW: 116, restH: 32, peekW: 300, peekH: 36, openW: 600, homeH: 262, top: 46, side: 24, bottom: 22, tabs: 44 };
 const LEAVE_MS = { home: 450, view: 2500 };
 const PEEK_TO_OPEN_MS = 300;
 
@@ -152,15 +152,16 @@ const shape = { w: 18, h: 4, r: 2, vw: 0, vh: 0, vr: 0 };
 let island = { x: 0, y: 0, width: 0, height: 0 };
 let overSince = null, leftSince = null, peekUntil = 0;
 
+// Bottom tab bar, in Ctrl+Alt+1..7 order. Settings opens its own window (gear, top right).
 const APPS = [
-  ['media', '♫', 'Music'], ['chat', '✦', 'Chat'], ['today', '◷', 'Today'], ['focus', '◔', 'Focus'],
-  ['project', '⌘', 'Project'], ['monitor', '◉', 'AI Monitor'], ['ai-settings', '⚙', 'AI Setup'], ['settings', '☰', 'Settings']
+  ['home', '⌂', 'Home'], ['media', '♫', 'Music'], ['chat', '✦', 'Chat'], ['today', '◷', 'Today'], ['focus', '◔', 'Focus'],
+  ['project', '⌘', 'Project'], ['monitor', '◉', 'AI Monitor'], ['ai-settings', '◈', 'AI Setup']
 ];
 
 function viewHeight() {
-  if (view === 'home') return SIZE.homeH + ((window.roboLinks?.get() || []).length ? 42 : 0);
+  if (view === 'home') return SIZE.homeH + ((window.roboLinks?.get() || []).length ? 30 : 0);
   const h = views[view]?.height;
-  return typeof h === 'function' ? h() : (h || SIZE.homeH);
+  return (typeof h === 'function' ? h() : (h || 196)) + SIZE.tabs;
 }
 
 function goal() {
@@ -263,51 +264,125 @@ function islandPath(x, w, h, r) {
   ctx.closePath();
 }
 
-function speaker(x, y, muted) {
-  ctx.save();
-  ctx.fillStyle = ctx.strokeStyle = '#d8e2d4';
-  ctx.lineWidth = 1.5; ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.rect(x - 8, y - 3, 4, 6);
-  ctx.moveTo(x - 4, y - 3); ctx.lineTo(x + 1, y - 7); ctx.lineTo(x + 1, y + 7); ctx.lineTo(x - 4, y + 3);
-  ctx.fill();
-  ctx.beginPath();
-  if (muted) { ctx.moveTo(x + 5, y - 4); ctx.lineTo(x + 11, y + 4); ctx.moveTo(x + 11, y - 4); ctx.lineTo(x + 5, y + 4); }
-  else { ctx.arc(x + 2, y, 5, -0.8, 0.8); ctx.moveTo(x + 2 + 9 * Math.cos(-0.8), y + 9 * Math.sin(-0.8)); ctx.arc(x + 2, y, 9, -0.8, 0.8); }
-  ctx.stroke();
-  ctx.restore();
+const pref = (k, d) => localStorage.getItem('robo:' + k) ?? d;
+const prefOn = (k, d = true) => pref(k, d ? 'on' : 'off') !== 'off';
+
+// Top bar of the open island: status, date, Robo's eyes, live pill, settings.
+function topBar(x, w) {
+  const sys = window.roboSystem?.() || {};
+  const bits = [];
+  if (sys.stats?.wifi) bits.push('◠ ' + sys.stats.wifi.ssid);
+  if (sys.battery && sys.battery.level < 100) bits.push((sys.battery.charging ? '⚡' : '▮') + sys.battery.level + '%');
+  const date = new Date().toLocaleDateString(window.__roboLang?.() === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase();
+  text([...bits, date].join('   '), x + 22, 23, 10, '#9aa596', 600, 'left', w / 2 - 70, MONO);
+  drawEyes(x + w / 2, 18, 0.75);
+  const status = window.__roboCompactStatus?.();
+  if (status) {
+    ctx.font = `600 10px ${FONT}`;
+    const pw = Math.min(200, ctx.measureText(status.text).width + 22);
+    box(x + w - 54 - pw, 8, pw, 20, 10, 'rgba(255,255,255,.08)');
+    text(status.text, x + w - 54 - pw / 2, 22, 10, status.color || '#dce4da', 600, 'center', pw - 14);
+  }
+  text('⚙', x + w - 28, 23, 14, '#dce4d9', 600, 'center');
+  hit.settings = { x: x + w - 44, y: 2, width: 32, height: 30 };
 }
 
-function header(x, w) {
-  ctx.strokeStyle = 'rgba(255,255,255,.06)';
-  ctx.beginPath(); ctx.moveTo(x + 14, 35.5); ctx.lineTo(x + w - 14, 35.5); ctx.stroke();
-  text('⌂', x + 27, 22, 15, '#dce4d9', 600, 'center');
-  hit.home = { x: x + 11, y: 2, width: 32, height: 30 };
-  speaker(x + w - 66, 17, !soundEnabled);
-  hit.sound = { x: x + w - 82, y: 2, width: 32, height: 30 };
-  text('⚙', x + w - 30, 21, 13, '#dce4d9', 600, 'center');
-  hit.settings = { x: x + w - 45, y: 2, width: 30, height: 30 };
+// Bottom tab bar: one icon per app (label on the active one), volume slider on the right.
+function tabBar(x, w, h) {
+  const y = h - SIZE.tabs + 4;
+  let tx = x + 18;
+  for (const [id, icon, label] of APPS) {
+    const active = view === id;
+    ctx.font = `600 10px ${FONT}`;
+    const tw = active ? 34 + ctx.measureText(t(label)).width : 30;
+    const b = { x: tx, y, width: tw, height: 28 };
+    if (active || inside(pointer.x, pointer.y, b)) box(tx, y, tw, 28, 14, active ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.05)');
+    text(icon, tx + 15, y + 19, 13, active ? '#fff' : '#aab4a7', 600, 'center');
+    if (active) text(label, tx + 28, y + 18, 10, '#fff', 600);
+    hit['tab:' + id] = b;
+    tx += tw + 4;
+  }
+  const vol = window.roboVolume?.();
+  if (vol && vol.level != null) {
+    const sx = x + w - 120, sw = 70;
+    box(sx, y + 12, sw, 4, 2, 'rgba(255,255,255,.18)');
+    box(sx, y + 12, sw * vol.level / 100, 4, 2, vol.muted ? '#6a756a' : '#fff');
+    box(sx + sw * vol.level / 100 - 5, y + 9, 10, 10, 5, '#fff');
+    hit.volume = { x: sx - 4, y: y + 2, width: sw + 8, height: 24 };
+    text(vol.muted ? '🔇' : '🔊', x + w - 34, y + 19, 12, '#dce4d9', 500, 'center');
+    hit.mute = { x: x + w - 48, y, width: 28, height: 28 };
+  }
 }
 
-function pill(x, y, w, icon, label, key) {
-  const b = { x, y, width: w, height: 34 };
-  const over = inside(pointer.x, pointer.y, b);
-  box(x, y, w, 34, 17, over ? '#1f251f' : '#141814');
-  box(x + 5, y + 5, 24, 24, 12, '#232b22');
-  text(icon, x + 17, y + 22, 12, '#dcefcf', 600, 'center');
-  text(label, x + 37, y + 22, 10, '#dde4da', 500, 'left', w - 42);
-  hit[key] = b;
+function t(s) { return window.__roboT ? window.__roboT(s) : s; }
+
+// A Home card with a title line and a round action button.
+function homeCard(x, y, w, h, kind) {
+  box(x, y, w, h, 16, 'rgba(255,255,255,.06)');
+  const btn = (glyph, key) => {
+    const b = { x: x + w - 42, y: y + h / 2 - 15, width: 30, height: 30 };
+    box(b.x, b.y, 30, 30, 15, inside(pointer.x, pointer.y, b) ? '#fff' : 'rgba(255,255,255,.88)');
+    text(glyph, b.x + 15, b.y + 20, 11, '#000', 700, 'center');
+    hit[key] = b;
+  };
+  const two = (a, b2, color = '#fff') => {
+    text(a, x + 16, y + h / 2 - 2, 15, color, 700, 'left', w - 66);
+    text(b2, x + 16, y + h / 2 + 16, 10, '#9aa596', 500, 'left', w - 66);
+  };
+  if (kind === 'agents') {
+    const s = (window.roboAgents?.().sessions || [])[0];
+    const names = { busy: 'Working', waiting: 'Needs you', done: 'Done', error: 'Error', idle: 'Idle' };
+    if (s) two(s.project, t(names[s.status] || s.status), s.status === 'waiting' ? '#ffb347' : '#fff');
+    else two(t('Connect'), t('in Settings'));
+    hit['card:agents'] = { x, y, width: w, height: h };
+  } else if (kind === 'music') {
+    const m = window.roboMedia?.state() || {};
+    if (m.active) {
+      window.roboMedia.drawCover(x + 12, y + h / 2 - 20, 40);
+      text(m.title || '', x + 62, y + h / 2 - 2, 13, '#fff', 700, 'left', w - 112);
+      text(t(m.playing ? 'Playing' : 'Paused'), x + 62, y + h / 2 + 15, 10, '#9aa596', 500, 'left', w - 112);
+      btn(m.playing ? '❚❚' : '▶', 'card:music-toggle');
+    } else two(t('Nothing playing'), t('Music'));
+    hit['card:music'] = { x, y, width: w, height: h };
+  } else if (kind === 'focus') {
+    const f = window.roboFocus;
+    two(f?.text() || '25:00', t(f?.running() ? 'Focus running' : 'Focus, ready'));
+    btn(f?.running() ? '❚❚' : '▶', 'card:focus-toggle');
+    hit['card:focus'] = { x, y, width: w, height: h };
+  } else if (kind === 'weather') {
+    const d = window.roboToday?.() || {};
+    if (d.weather) { const [, icon, label] = d.weatherInfo(d.weather.code); two(`${icon} ${d.weather.temp}°`, `${d.weather.place} · ${t(label)}`); }
+    else two(t('Weather'), t('Set a city in Settings'));
+    hit['card:weather'] = { x, y, width: w, height: h };
+  } else if (kind === 'calendar') {
+    const n = window.roboToday?.().next;
+    if (n) two(n.allDay ? t('Today') : new Date(n.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), n.title);
+    else two(t('No events'), t('Next 24 hours'));
+    hit['card:calendar'] = { x, y, width: w, height: h };
+  }
 }
 
+// Home: big clock and up to three cards. Display only; everything is set up in the Settings window.
 function drawHome(c) {
-  drawRobo(c.x + 22, c.y + 20, 40);
-  text('Robo Island', c.x + 52, c.y + 12, 9, '#849080', 600);
-  text('What can I help with?', c.x + 52, c.y + 32, 15, '#fff', 600);
-  const hint = window.__roboHomeHint?.();
-  if (hint) text(hint, c.x + c.width, c.y + 22, 10, '#8f998d', 500, 'right', 220);
-  const gap = 8, w = (c.width - gap * 3) / 4;
-  APPS.forEach(([id, icon, label], i) => pill(c.x + (i % 4) * (w + gap), c.y + 50 + Math.floor(i / 4) * 42, w, icon, label, 'app:' + id));
-  (window.roboLinks?.get() || []).forEach((l, i) => pill(c.x + i * (w + gap), c.y + 134, w, '↗', l.name, 'link:' + i));
+  const now = new Date();
+  const clock = now.toLocaleTimeString(prefOn('clock24') ? 'de-DE' : 'en-US', { hour: '2-digit', minute: '2-digit', hour12: !prefOn('clock24') });
+  text(clock, c.x + c.width / 2, c.y + 72, 76, '#fff', 700, 'center');
+  const links = window.roboLinks?.get() || [];
+  let y = c.y + 96;
+  if (links.length) {
+    let lx = c.x + c.width / 2 - links.length * 62;
+    links.forEach((l, i) => {
+      const b = { x: lx, y, width: 118, height: 22 };
+      box(lx, y, 118, 22, 11, inside(pointer.x, pointer.y, b) ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.07)');
+      text('↗ ' + l.name, lx + 59, y + 15, 10, '#dce4da', 600, 'center', 108);
+      hit['link:' + i] = b;
+      lx += 124;
+    });
+    y += 30;
+  }
+  const kinds = ['agents', 'music', 'focus', 'weather', 'calendar'].filter(k => prefOn('card-' + k, ['agents', 'music', 'focus'].includes(k))).slice(0, 3);
+  const gap = 10, cw = (c.width - gap * (kinds.length - 1)) / Math.max(1, kinds.length);
+  kinds.forEach((k, i) => homeCard(c.x + i * (cw + gap), y, cw, 66, k));
 }
 
 function drawSmall(x, w, h) {
@@ -326,7 +401,7 @@ function drawSmall(x, w, h) {
 }
 
 function contentRect() {
-  return { x: island.x + SIZE.side, y: SIZE.top, width: island.width - SIZE.side * 2, height: island.height - SIZE.top - SIZE.bottom };
+  return { x: island.x + SIZE.side, y: SIZE.top, width: island.width - SIZE.side * 2, height: island.height - SIZE.top - SIZE.bottom - SIZE.tabs + 10 };
 }
 
 function drawFrame(now, dt) {
@@ -347,6 +422,18 @@ function drawFrame(now, dt) {
   ctx.fillStyle = '#000';
   ctx.fill();
   ctx.restore();
+  // Open island glows in the cover colour from the bottom up.
+  const tint = phase === 'open' && prefOn('tint') && window.roboMedia?.state().active ? window.roboMedia.tint() : null;
+  if (tint) {
+    ctx.save();
+    islandPath(x, w, h, shape.r);
+    const g = ctx.createLinearGradient(0, h * 0.35, 0, h);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, `rgba(${tint.map(v => Math.round(v * 0.75)).join(',')},0.75)`);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.restore();
+  }
 
   ctx.save();
   islandPath(x, w, h, shape.r);
@@ -354,7 +441,8 @@ function drawFrame(now, dt) {
   const openK = Math.max(0, Math.min(1, (w - 380) / (SIZE.openW - 392)));
   if (phase === 'open' && openK > 0) {
     ctx.globalAlpha = openK;
-    header(x, w);
+    topBar(x, w);
+    tabBar(x, w, h);
     const c = contentRect();
     ctx.save();
     ctx.beginPath(); ctx.rect(c.x - 16, c.y - 10, c.width + 32, c.height + 20); ctx.clip();
@@ -409,19 +497,19 @@ function sendHitRect() {
 canvas.addEventListener('click', async e => {
   const x = e.clientX, y = e.clientY;
   if (phase !== 'open') { if (inside(x, y, island)) openView('home'); return; }
-  if (inside(x, y, hit.home)) { openView('home'); return; }
-  if (inside(x, y, hit.settings)) { openView('settings'); return; }
-  if (inside(x, y, hit.sound)) {
-    soundEnabled = !soundEnabled;
-    localStorage.setItem('robo:sound', soundEnabled ? 'on' : 'off');
-    return;
-  }
+  if (inside(x, y, hit.settings)) { window.robo.openSettings(); collapse(); return; }
+  const tab = APPS.find(([id]) => inside(x, y, hit['tab:' + id]));
+  if (tab) { sound('click'); openView(tab[0]); return; }
+  if (inside(x, y, hit.volume)) { const b = hit.volume; window.robo.volumeSet({ level: Math.round(100 * Math.max(0, Math.min(1, (x - b.x - 4) / (b.width - 8)))) }); return; }
+  if (inside(x, y, hit.mute)) { window.robo.volumeSet({ muted: !window.roboVolume().muted }); return; }
   if (view === 'home') {
-    const app = APPS.find(([id]) => inside(x, y, hit['app:' + id]));
-    if (app) { sound('click'); openView(app[0]); return; }
     const links = window.roboLinks?.get() || [];
     const i = links.findIndex((_, n) => inside(x, y, hit['link:' + n]));
-    if (i >= 0) { sound('click'); window.robo.openUrl(links[i].url); }
+    if (i >= 0) { sound('click'); window.robo.openUrl(links[i].url); return; }
+    if (inside(x, y, hit['card:music-toggle'])) { window.roboMedia.toggle(); return; }
+    if (inside(x, y, hit['card:focus-toggle'])) { window.roboFocus.toggle(); return; }
+    const card = ['agents:monitor', 'music:media', 'focus:focus', 'weather:today', 'calendar:today'].find(k => inside(x, y, hit['card:' + k.split(':')[0]]));
+    if (card) { sound('click'); openView(card.split(':')[1]); }
     return;
   }
   try { await views[view]?.click?.(x, y); } catch (err) { console.error(`[click ${view}]`, err); }
@@ -441,6 +529,9 @@ canvas.addEventListener('contextmenu', e => {
   collapse();
   window.robo.tuckIsland?.();
 });
+
+// The Settings window shares localStorage; react to its changes.
+addEventListener('storage', e => { if (e.key === 'robo:sound') soundEnabled = e.newValue !== 'off'; });
 
 addEventListener('mousemove', e => { pointer = { x: e.clientX, y: e.clientY, known: true }; });
 window.robo.onPointer?.(p => { if (p && Number.isFinite(p.x)) pointer = { x: p.x, y: p.y, known: Boolean(p.inside) }; });

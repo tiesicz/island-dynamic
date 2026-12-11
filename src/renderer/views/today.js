@@ -125,6 +125,11 @@
     window.roboViews.open('today');
   });
 
+  window.robo.onToday?.(() => refresh());
+  window.roboToday = () => ({ weather, next, weatherInfo });
+  refresh();
+  setInterval(refresh, 15 * 60000);
+
   let timer = null;
   window.roboViews.register('today', {
     height: 270, draw, click,

@@ -15,7 +15,7 @@
     const key = media.active ? `${media.artist}|${media.title}` : '';
     if (key === lyrics.key) return;
     lyrics = { key, lines: [] };
-    if (key && media.playing && media.title) window.__roboPeek?.(3000);
+    if (key && media.playing && media.title && localStorage.getItem('robo:song-peek') !== 'off') window.__roboPeek?.(3000);
     if (!key || !media.title || localStorage.getItem('robo:lyrics') === 'off') return;
     window.robo.lyricsGet({ artist: media.artist, title: media.title, album: media.album, duration: media.duration })
       .then(r => { if (lyrics.key === key) lyrics.lines = r.lines || []; }).catch(() => {});
@@ -207,9 +207,36 @@
     return false;
   }
 
+  // Average colour of the cover, for tinting the island (cached per image).
+  const tintCache = new Map();
+  function coverTint() {
+    const img = coverImage(media.art || (spotify?.track?.name === media.title ? spotify?.track?.image_url : ''));
+    if (!img) return null;
+    if (!tintCache.has(img.src)) {
+      const c = document.createElement('canvas'); c.width = c.height = 8;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0, 8, 8);
+      const d = g.getImageData(0, 0, 8, 8).data;
+      let r = 0, gr = 0, b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; gr += d[i + 1]; b += d[i + 2]; }
+      tintCache.set(img.src, [r, gr, b].map(v => Math.round(v / 64)));
+      if (tintCache.size > 8) tintCache.delete(tintCache.keys().next().value);
+    }
+    return tintCache.get(img.src);
+  }
+
+  // For the Home dashboard.
+  window.roboMedia = {
+    state: () => media,
+    drawCover,
+    tint: coverTint,
+    toggle: () => { window.robo.mediaControl('toggle'); media.playing = !media.playing; receivedAt = performance.now(); },
+    lyrics: () => lyrics.lines,
+    position
+  };
+
   // Shown on the home screen and in the compact island.
   window.__roboHomeHint = () => media.active && media.playing ? `♫ ${media.title}${media.artist ? ' — ' + media.artist : ''}` : '';
-  window.__roboCompactMedia = () => media.active && media.playing ? { title: lyricLine() || media.title, artist: media.artist, draw: drawEqualizer } : null;
+  window.__roboCompactMedia = () => media.active && media.playing ? { title: (localStorage.getItem('robo:pill-lyrics') !== 'off' && lyricLine()) || media.title, artist: media.artist, draw: drawEqualizer } : null;
 
   // Robo bobs to the beat while something plays.
   window.__roboFx = () => {

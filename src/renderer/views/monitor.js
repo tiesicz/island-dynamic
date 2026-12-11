@@ -2,6 +2,7 @@
   'use strict';
 
   let state = { sessions: [] };
+  window.roboAgents = () => state;
   let message = '';
   const seenPending = new Set();
   const COLORS = { busy: '#ffb347', waiting: '#ffb347', error: '#ff6b6b', done: '#8ee07a', idle: '#8f998d' };

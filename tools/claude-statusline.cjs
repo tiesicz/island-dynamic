@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // statusLine command for Claude Code. Prints one short line for the terminal and forwards the usage numbers
-// (5-hour and weekly limit, context fill, model) to Robo Island on 127.0.0.1:47824. Harmless if the island is off.
+// (5-hour and weekly limit, context fill, model) to Island Dynamic on 127.0.0.1:47824. Harmless if the island is off.
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
@@ -30,7 +30,7 @@ function line(u) {
 
 function forward(u) {
   let token;
-  try { token = fs.readFileSync(path.join(os.homedir(), '.robo-island', 'hook-token'), 'utf8').trim(); } catch { return; }
+  try { token = fs.readFileSync(path.join(os.homedir(), '.island-dynamic', 'hook-token'), 'utf8').trim(); } catch { return; }
   const payload = Buffer.from(JSON.stringify(u));
   const req = request({
     host: '127.0.0.1', port: 47824, path: '/status', method: 'POST', timeout: 800,

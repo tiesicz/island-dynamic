@@ -12,7 +12,7 @@ try { evt = JSON.parse(process.argv[process.argv.length - 1]); } catch { process
 if (evt.type && evt.type !== 'agent-turn-complete') process.exit(0);
 
 let token = '';
-try { token = fs.readFileSync(path.join(os.homedir(), '.robo-island', 'hook-token'), 'utf8').trim(); } catch { process.exit(0); }
+try { token = fs.readFileSync(path.join(os.homedir(), '.island-dynamic', 'hook-token'), 'utf8').trim(); } catch { process.exit(0); }
 const inputs = Array.isArray(evt['input-messages']) ? evt['input-messages'] : [];
 const body = JSON.stringify({
   hook_event_name: 'Stop',

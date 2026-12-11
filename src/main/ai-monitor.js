@@ -1,7 +1,7 @@
 'use strict';
 
 // Local hook receiver for Claude Code (and compatible agents). Listens on 127.0.0.1 only and requires a token
-// that tools/claude-hook.cjs reads from ~/.robo-island/hook-token.
+// that tools/claude-hook.cjs reads from ~/.island-dynamic/hook-token.
 const { ipcMain, BrowserWindow, clipboard, Notification } = require('electron');
 const http = require('node:http');
 const crypto = require('node:crypto');
@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const PORT = 47824;
-const TOKEN_DIR = path.join(os.homedir(), '.robo-island');
+const TOKEN_DIR = path.join(os.homedir(), '.island-dynamic');
 const TOKEN_FILE = path.join(TOKEN_DIR, 'hook-token');
 // Stable copy of tools/ for the Claude/Codex config: the portable exe unpacks to a new temp folder each start.
 const TOOLS_DIR = path.join(TOKEN_DIR, 'tools');
@@ -127,7 +127,7 @@ function finishPermission(permId, decision) {
   const s = sessions.get(w.sessionId);
   if (s && s.pending?.id === permId) { s.pending = null; s.status = 'busy'; s.updatedAt = Date.now(); }
   broadcast();
-  w.resolve(decision ? { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: decision, ...(decision === 'deny' ? { message: 'Denied from Robo Island island' } : {}) } } } : null);
+  w.resolve(decision ? { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: decision, ...(decision === 'deny' ? { message: 'Denied from Island Dynamic island' } : {}) } } } : null);
   return true;
 }
 
@@ -161,7 +161,7 @@ function hookConfig() {
   const events = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Notification', 'Stop', 'SessionEnd'];
   const hooks = Object.fromEntries(events.map(e => [e, [{ hooks: [cmd] }]]));
   hooks.PermissionRequest = [{ hooks: [{ ...cmd, timeout: 60 }] }];
-  return JSON.stringify({ hooks, statusLine: { type: 'command', command: `node "${tools}/claude-statusline.cjs"` } }, null, 2);
+  return { hooks, statusLine: { type: 'command', command: `node "${tools}/claude-statusline.cjs"` } };
 }
 
 function setupMonitorIPC() {
@@ -170,7 +170,7 @@ function setupMonitorIPC() {
   ipcMain.handle('monitor:get', () => publicState());
   ipcMain.handle('monitor:decide', (_e, { id, decision } = {}) => ({ ok: finishPermission(String(id), ['allow', 'deny'].includes(decision) ? decision : null) }));
   ipcMain.handle('monitor:dismiss', (_e, id) => { sessions.delete(String(id)); broadcast(); return { ok: true }; });
-  ipcMain.handle('monitor:copy-config', () => { clipboard.writeText(hookConfig()); return { ok: true }; });
+  ipcMain.handle('monitor:copy-config', () => { clipboard.writeText(JSON.stringify(hookConfig(), null, 2)); return { ok: true }; });
   ipcMain.handle('monitor:copy-codex', () => {
     const script = path.join(TOOLS_DIR, 'codex-notify.cjs').replace(/\\/g, '/');
     clipboard.writeText(`notify = ["node", "${script}"]`);
@@ -183,4 +183,4 @@ function stopMonitor() {
   try { server?.close(); } catch {}
 }
 
-module.exports = { setupMonitorIPC, stopMonitor, handleEvent, handleStatus, finishPermission, publicState };
+module.exports = { hookConfig, TOOLS_DIR, setupMonitorIPC, stopMonitor, handleEvent, handleStatus, finishPermission, publicState };

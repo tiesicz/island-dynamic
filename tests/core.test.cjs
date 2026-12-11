@@ -96,3 +96,20 @@ test('iCal: folded lines, all-day, weekly rule with BYDAY and EXDATE', () => {
   assert.equal(later.length, 2); // old weekly series still reaches 2030
   assert.equal(nextEvent([holiday], new Date(2026, 11, 24, 12).getTime()).title, 'Holiday');
 });
+
+test('Claude/Codex connect keeps other settings and is reversible', () => {
+  const { addClaude, removeClaude, addCodex, removeCodex } = require('../src/main/connections.js')._test;
+  const ours = { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'node "x/claude-hook.cjs"' }] }] }, statusLine: { type: 'command', command: 'node "x/claude-statusline.cjs"' } };
+  const mine = { model: 'opus', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'say done' }] }] }, statusLine: { type: 'command', command: 'my-line' } };
+  const { settings, keptStatusLine } = addClaude(mine, ours);
+  assert.equal(settings.hooks.Stop.length, 2);
+  assert.equal(settings.statusLine.command, 'my-line');
+  assert.equal(keptStatusLine, true);
+  assert.equal(addClaude(settings, ours).settings.hooks.Stop.length, 2); // connecting twice adds nothing
+  assert.deepEqual(removeClaude(settings), mine);
+  const toml = 'model = "o3"\n[tui]\nnotify = true';
+  const added = addCodex(toml, 'notify = ["node", "c/codex-notify.cjs"]').toml;
+  assert.match(added, /^notify = \["node"/);
+  assert.equal(removeCodex(added), toml);
+  assert.ok(addCodex('notify = ["other"]\n', 'x').error);
+});

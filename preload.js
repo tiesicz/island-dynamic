@@ -20,11 +20,15 @@ const INVOKE = {
   spotifyConfigGet: ['spotify:config-get'], spotifyConfigSet: ['spotify:config-set', clientId => ({ clientId })],
   todayGet: ['today:get'], todayConfig: ['today:config'], todayNote: ['today:note'],
   clipsGet: ['today:clips'], clipCopy: ['today:clip-copy'],
+  keysGet: ['keys:get'], keysSet: ['keys:set'], clipboardWatch: ['today:clipboard-watch'],
+  connectionsStatus: ['connections:status'], claudeConnect: ['connections:claude-on'], claudeDisconnect: ['connections:claude-off'],
+  codexConnect: ['connections:codex-on'], codexDisconnect: ['connections:codex-off'],
+  dropInfo: ['drop:info'], dropSet: ['drop:set'],
   shelfAdd: ['today:shelf-add'], shelfRemove: ['today:shelf-remove'], shelfOpen: ['today:shelf-open']
 };
 const SEND = {
   setHitRect: 'island:hit-rect', setIslandScale: 'island:scale', setIslandStyle: 'island:style',
-  focusIsland: 'island:focus', tuckIsland: 'island:tuck'
+  focusIsland: 'island:focus', tuckIsland: 'island:tuck', openSettings: 'settings:open'
 };
 const EVENTS = {
   onPointer: 'island:pointer', onCommand: 'island:command', onVolume: 'volume:state',

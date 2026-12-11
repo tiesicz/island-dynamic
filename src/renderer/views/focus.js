@@ -36,10 +36,16 @@
   }, 1000);
 
   window.roboStatus.add(20, () => {
+    if (localStorage.getItem('robo:pill-focus') === 'off') return null;
     if (running()) return { text: `${t.kind === 'focus' ? 'Focus' : 'Break'} · ${fmt(remaining())}`, color: t.kind === 'focus' ? '#c6e994' : '#8fd3ff' };
     if (doneAt && Date.now() - doneAt < 60000) return { text: t.kind === 'focus' ? 'Focus done ✓' : 'Break over', color: '#8ee07a' };
     return null;
   });
+
+  window.roboFocus = {
+    text: () => fmt(remaining()), running, kind: () => t.kind,
+    toggle: () => { if (running()) pause(); else { if (remaining() <= 0) reset(); start(); } }
+  };
 
   function draw(content) {
     const { x, y, width, height } = content;

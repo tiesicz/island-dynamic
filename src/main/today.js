@@ -156,6 +156,11 @@ function watchClipboard() {
 // ---- IPC -------------------------------------------------------------------------
 
 const shelfView = () => store.shelf.map(p => ({ path: p, name: path.basename(p) }));
+function addToShelf(file) {
+  if (!store.shelf.includes(file)) store.shelf = [file, ...store.shelf].slice(0, 24);
+  save();
+  for (const w of require('electron').BrowserWindow.getAllWindows()) w.webContents.send('today:changed');
+}
 
 async function state() {
   const [w, next] = await Promise.all([currentWeather(), upcoming()]);
@@ -178,6 +183,11 @@ function setupTodayIPC() {
   });
   ipcMain.handle('today:note', (_e, value) => { store.note = String(value ?? '').slice(0, 10000); save(); return { ok: true }; });
   ipcMain.handle('today:clips', () => clips);
+  ipcMain.handle('today:clipboard-watch', (_e, on) => {
+    stopped = !on;
+    if (on) watchClipboard(); else { try { watcher?.kill(); } catch {} clips = []; }
+    return { ok: true };
+  });
   ipcMain.handle('today:clip-copy', (_e, i) => { if (clips[i] != null) clipboard.writeText(clips[i]); return { ok: true }; });
   ipcMain.handle('today:shelf-add', (_e, paths) => {
     for (const p of (Array.isArray(paths) ? paths : []).slice(0, 20)) {
@@ -197,4 +207,4 @@ function setupTodayIPC() {
 
 function stopToday() { stopped = true; try { watcher?.kill(); } catch {} }
 
-module.exports = { setupTodayIPC, stopToday, _test: { parseIcal, occurrences, nextEvent, icalTime } };
+module.exports = { setupTodayIPC, stopToday, addToShelf, _test: { parseIcal, occurrences, nextEvent, icalTime } };

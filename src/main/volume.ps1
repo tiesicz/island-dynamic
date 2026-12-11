@@ -4,7 +4,7 @@
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-namespace Robo Island {
+namespace Island Dynamic {
   [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface IAudioEndpointVolume {
     int RegisterControlChangeNotify(IntPtr p); int UnregisterControlChangeNotify(IntPtr p);
@@ -50,8 +50,8 @@ while ($true) {
         foreach ($l in $lines[0..($lines.Length - 2)]) {
           $p = $l.Trim().Split(' ')
           try {
-            if ($p[0] -eq 'set') { [Robo Island.Volume]::Set([int]$p[1]) }
-            if ($p[0] -eq 'mute') { [Robo Island.Volume]::Mute($p[1] -eq '1') }
+            if ($p[0] -eq 'set') { [Island Dynamic.Volume]::Set([int]$p[1]) }
+            if ($p[0] -eq 'mute') { [Island Dynamic.Volume]::Mute($p[1] -eq '1') }
           } catch {}
         }
       }
@@ -59,7 +59,7 @@ while ($true) {
     }
   }
   try {
-    $state = @{ level = [Robo Island.Volume]::Get(); muted = [Robo Island.Volume]::Muted() }
+    $state = @{ level = [Island Dynamic.Volume]::Get(); muted = [Island Dynamic.Volume]::Muted() }
     $json = $state | ConvertTo-Json -Compress
     if ($json -ne $last) { $last = $json; [Console]::Out.WriteLine($json); [Console]::Out.Flush() }
   } catch {}

@@ -1,13 +1,13 @@
 'use strict';
 
 // Dev aid: ROBO_SHOTS=<dir> [ROBO_SHOTS_VIEWS=a,b] opens each view, saves <view>.png plus log.txt, then quits.
-// '@rest' and '@peek' capture the small island (pointer away).
+// '@rest' and '@peek' capture the small island (pointer away); 'settings:<page>' captures the Settings window.
 // Frames are stepped by hand and read from the canvas, because rAF and capturePage stall while the screen is off.
 const { app } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
-function runShots(island, dir, views) {
+function runShots(island, dir, views, openSettings) {
   fs.mkdirSync(dir, { recursive: true });
   const log = [];
   const flush = () => fs.writeFileSync(path.join(dir, 'log.txt'), log.join('\n'));
@@ -29,6 +29,15 @@ function runShots(island, dir, views) {
     await wait(2500);
     await step(90);
     for (const view of views) {
+      if (view.startsWith('settings:')) {
+        const win = openSettings(view.slice(9));
+        await win.webContents.executeJavaScript(`show(${JSON.stringify(view.slice(9))})`).catch(() => {});
+        await wait(1200);
+        fs.writeFileSync(path.join(dir, `${view.replace(':', '-')}.png`), (await win.webContents.capturePage()).toPNG());
+        log.push(`[state] ${view} ok`);
+        flush();
+        continue;
+      }
       const small = view.startsWith('@');
       if (small) await page.executeJavaScript(`collapse(); ${view === '@peek' ? 'window.__roboPeek(60000);' : ''}`);
       else island.send('island:command', { type: 'view', view });

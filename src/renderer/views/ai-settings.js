@@ -34,7 +34,7 @@
     const rowY = y + 70;
     if (p.needsKey) {
       ui.label('API KEY', x, rowY - 6);
-      ui.field({ x, y: rowY, width: half, height: 30 }, 'ai-key', p.hasKey ? '•••••••••••• (saved, encrypted)' : '', 'Click to paste your API key');
+      ui.field({ x, y: rowY, width: half, height: 30 }, 'ai-key', p.hasKey ? '•••••••••••• (saved, encrypted)' : '', 'Click: enter key in Settings');
     } else {
       ui.label('SERVER URL', x, rowY - 6);
       ui.field({ x, y: rowY, width: half, height: 30 }, 'ai-url', p.url);
@@ -57,8 +57,8 @@
     const p = settings.providers[id];
 
     if (inside(x, y, hit['ai-key'])) {
-      const value = await window.__roboAsk(hit['ai-key'], '', { secret: true, placeholder: `${p.label} API key, then Enter` });
-      if (value && value.trim() && await save({ [id + 'Key']: value })) { status = 'Key saved (encrypted).'; statusOk = true; }
+      // Keys are entered in the Settings window: a real text field there keeps focus while you paste.
+      window.robo.openSettings('ai');
       return true;
     }
     if (inside(x, y, hit['ai-url'])) {

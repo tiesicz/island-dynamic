@@ -68,8 +68,15 @@ function saveChatHistory(history, slot = 0) { writeJson(chatFile(validSlot(slot)
 
 async function apiError(res, label) {
   const data = await res.json().catch(() => ({}));
-  return new Error(data.error?.message || data.error || `${label} error (${res.status})`);
+  const msg = data.error?.message || (typeof data.error === 'string' ? data.error : '') || '';
+  const hint = { 401: 'API key is wrong or was deleted. Copy it again from the provider\'s website.', 402: 'No credit left on your account. Top up your balance at the provider.', 404: 'Model or URL not found. Pick a model from the list.', 429: 'Too many requests or rate limit reached. Wait a moment.' }[res.status];
+  return new Error(`${label}: ${hint || msg || `error ${res.status}`}${hint && msg ? ` (${msg})` : ''}`);
 }
+
+// Keys are often pasted with quotes, spaces, line breaks or a "Bearer " prefix.
+const cleanKey = k => String(k || '').replace(/["'`]/g, '').trim().replace(/^bearer\s+/i, '').replace(/\s/g, '');
+
+const netError = (err, label) => (err.name === 'TimeoutError' || err.name === 'AbortError' ? err : new Error(`${label}: cannot reach the server (${err.cause?.code || err.message}). Check internet, URL or firewall.`));
 
 // Puts a base64 JPEG on the last (user) message in each provider's format.
 function attachImage(kind, messages, image) {
@@ -85,7 +92,7 @@ async function completeAI(prompt, conversationHistory = [], { system = SYSTEM_PR
   const p = PROVIDERS[id];
   const base = String(s[id + 'Url']).replace(/\/+$/, '');
   const model = s[id + 'Model'];
-  const key = p.key ? decryptString(s[id + 'KeyEncrypted']) : '';
+  const key = p.key ? cleanKey(decryptString(s[id + 'KeyEncrypted'])) : '';
   if (p.key && !key) throw new Error(`${p.label} API key is missing. Set it in AI Setup.`);
   const messages = [{ role: 'system', content: system }, ...conversationHistory, { role: 'user', content: prompt }];
   if (image) {
@@ -94,6 +101,7 @@ async function completeAI(prompt, conversationHistory = [], { system = SYSTEM_PR
   }
   const timeout = AbortSignal.timeout(120000);
   const sig = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const fetch = (url, opts) => globalThis.fetch(url, opts).catch(err => { throw netError(err, p.label); });
 
   if (p.kind === 'ollama') {
     const res = await fetch(`${base}/api/chat`, {
@@ -143,7 +151,7 @@ function setupAIIPC({ captureScreen } = {}) {
       }
       const keyValue = updates[id + 'Key'];
       if (PROVIDERS[id].key && typeof keyValue === 'string' && keyValue.trim()) {
-        s[id + 'KeyEncrypted'] = encryptString(keyValue.trim());
+        s[id + 'KeyEncrypted'] = encryptString(cleanKey(keyValue));
       }
     }
     writeJson(AI_SETTINGS_FILE, s);
@@ -164,6 +172,24 @@ function setupAIIPC({ captureScreen } = {}) {
     } catch (err) {
       return { ok: false, error: err.message };
     }
+  });
+
+  // Live model list from the provider (OpenAI-compatible /models), so typos in model names can't happen.
+  ipcMain.handle('ai-settings:models', async () => {
+    const s = loadSettings();
+    const id = s.provider, p = PROVIDERS[id];
+    try {
+      const base = String(s[id + 'Url']).replace(/\/+$/, '');
+      const key = p.key ? cleanKey(decryptString(s[id + 'KeyEncrypted'])) : '';
+      if (p.kind === 'ollama') {
+        const r = await fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(8000) });
+        return { ok: r.ok, models: r.ok ? (await r.json()).models.map(m => m.name) : [] };
+      }
+      const headers = p.kind === 'anthropic' ? { 'x-api-key': key, 'anthropic-version': '2023-06-01' } : (key ? { Authorization: `Bearer ${key}` } : {});
+      const r = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) return { ok: false, error: (await apiError(r, p.label)).message };
+      return { ok: true, models: ((await r.json()).data || []).map(m => m.id).filter(m => !/embed|tts|whisper|dall|image|audio|moderation/i.test(m)).slice(0, 40) };
+    } catch (err) { return { ok: false, error: netError(err, p.label).message }; }
   });
 
   ipcMain.handle('chat:history-get', (_event, slot) => loadChatHistory(slot));
@@ -190,4 +216,4 @@ function setupAIIPC({ captureScreen } = {}) {
   });
 }
 
-module.exports = { attachImage, setupAIIPC, getPublicSettings, completeAI, PROVIDERS };
+module.exports = { cleanKey, attachImage, setupAIIPC, getPublicSettings, completeAI, PROVIDERS };

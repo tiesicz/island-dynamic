@@ -65,6 +65,8 @@ const PAGES = [
       row('Size', null, prefSeg('scale', [['0.85', 'Small'], ['1', 'Normal'], ['1.18', 'Large']], '1', v => api.setIslandScale(Number(v)))),
       row('Resting island', 'What the small island shows while idle.', prefSeg('rest', [['eyes', 'Eyes'], ['clock', 'Clock'], ['stats', 'CPU/RAM']], 'eyes')),
       row('Colour from album art', 'Tints the open island with the cover colour.', prefToggle('tint')),
+      row('Effects', 'Moving glow, glowing rim, click ripples.', prefToggle('effects')),
+      row('Stay open (pin)', 'Same as the pin button in the island.', prefToggle('pinned', false)),
       row('Robo colour', null, (() => {
         const box = el('div', { className: 'dots' });
         for (const [name, color] of Object.entries({ white: '#ffffff', mint: '#b9f6ca', sky: '#8fd3ff', pink: '#ffb3d9', amber: '#ffd166' })) {
@@ -77,12 +79,16 @@ const PAGES = [
       })()))
   ]],
   ['home', '⌂', 'Home', () => [
-    card('Cards on Home',
-      row('AI agents', 'Claude Code and Codex status.', prefToggle('card-agents')),
-      row('Now playing', null, prefToggle('card-music')),
-      row('Focus timer', null, prefToggle('card-focus')),
-      row('Weather', null, prefToggle('card-weather', false)),
-      row('Next event', null, prefToggle('card-calendar', false))),
+    (() => {
+      const kinds = { agents: 'AI agents', music: 'Now playing', focus: 'Focus timer', weather: 'Weather', calendar: 'Next event', system: 'CPU & RAM', day: 'Day progress' };
+      const get = () => { try { return JSON.parse(pref('home-cards', '["agents","music","focus"]')); } catch { return ['agents', 'music', 'focus']; } };
+      return card('Widgets on Home', el('p', { className: 'lead', style: 'margin:6px 16px' }, t('Tip: on Home, click ✎ to drag widgets around. Up to 6.')),
+        ...Object.entries(kinds).map(([k, label]) => row(label, null, toggle(get().includes(k), v => {
+          const a = get().filter(x => x !== k);
+          if (v) a.push(k);
+          setPref('home-cards', JSON.stringify(a.slice(0, 6)));
+        }))));
+    })(),
     card('Clock', row('24-hour clock', null, prefToggle('clock24'))),
     linksCard()
   ]],
@@ -158,10 +164,54 @@ const PAGES = [
     draw(await api.connectionsStatus());
     return [page];
   }],
-  ['ai', '✦', 'AI', () => [
-    el('p', { className: 'lead' }, t('Pick Ollama or LM Studio for free local AI, or enter your own OpenAI, Anthropic or DeepSeek key. Keys are encrypted by Windows.')),
-    card(null, row('AI provider and key', null, button('Open AI setup', () => api.openSettings('ai-settings'), 'primary')))
-  ]],
+  ['ai', '✦', 'AI', async () => {
+    let st = await api.aiSettingsGet();
+    const m = message();
+    const box = el('div');
+    const draw = () => {
+      const id = st.provider, p = st.providers[id];
+      const keyInput = el('input', { type: 'password', placeholder: t(p.hasKey ? 'Saved (encrypted). Paste a new key to replace it.' : 'Paste your API key here') });
+      const modelInput = el('input', { type: 'text', value: p.model });
+      const list = el('datalist', { id: 'models' });
+      modelInput.setAttribute('list', 'models');
+      p.models.forEach(x => list.append(el('option', { value: x })));
+      const urlInput = el('input', { type: 'text', value: p.url });
+      const save = async () => {
+        const upd = { [id + 'Model']: modelInput.value, [id + 'Url']: urlInput.value };
+        if (keyInput.value.trim()) upd[id + 'Key'] = keyInput.value;
+        try { st = await api.aiSettingsSave(upd); keyInput.value = ''; return true; } catch (e) { say(m, e.message, true); return false; }
+      };
+      box.replaceChildren(
+        card('Provider', row('Use', 'Ollama and LM Studio run free on your PC. The others need your own key.',
+          seg(Object.entries(st.providers).map(([k, v]) => [k, v.label + (v.needsKey && v.hasKey ? ' ✓' : '')]), id, async v => { st = await api.aiSettingsSave({ provider: v }); say(m, ''); draw(); }))),
+        card(p.label,
+          p.needsKey ? row('API key', id === 'deepseek' ? 'platform.deepseek.com → API keys. The account needs credit.' : 'Stored encrypted by Windows.', keyInput) : null,
+          row('Model', 'Load models asks the provider which ones your key can use.', el('div', { className: 'seg' }, modelInput, list,
+            button('Load models', async () => {
+              if (!(await save())) return;
+              say(m, 'Loading…');
+              const r = await api.aiModels();
+              if (!r.ok) { say(m, r.error, true); return; }
+              list.replaceChildren(...r.models.map(x => el('option', { value: x })));
+              say(m, `${r.models.length} models found: ${r.models.slice(0, 6).join(', ')}`);
+            }))),
+          row('Server URL', null, urlInput),
+          row('', null, el('div', { className: 'seg' },
+            p.needsKey && p.hasKey ? button('Remove key', async () => { st = await api.aiSettingsClearKey(id); say(m, 'Key removed.'); draw(); }, 'danger') : null,
+            button('Save', async () => { if (await save()) { say(m, 'Saved.'); draw(); } }),
+            button('Save & test', async () => {
+              if (!(await save())) return;
+              say(m, 'Testing…');
+              const r = await api.aiSettingsTest();
+              say(m, r.ok ? `Works: "${r.reply}"` : r.error, !r.ok);
+              draw2();
+            }, 'primary'))),
+          m));
+      function draw2() { /* keep message, refresh ticks */ const keep = [m.textContent, m.className]; draw(); [m.textContent, m.className] = keep; }
+    };
+    draw();
+    return [box];
+  }],
   ['keys', '⌨', 'Keyboard shortcuts', async () => {
     const keys = await api.keysGet();
     const m = message();

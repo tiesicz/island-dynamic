@@ -1,6 +1,6 @@
 {
   "name": "island-dynamic",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Island Dynamic: a free Dynamic Island for Windows with music, AI chat, focus timer and a live monitor for Claude Code and Codex",
   "main": "main.js",
   "scripts": {

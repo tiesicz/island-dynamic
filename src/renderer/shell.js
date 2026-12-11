@@ -141,7 +141,9 @@ function drawRobo(cx, cy, d) {
 // ---- Island state --------------------------------------------------------------
 
 const SIZE = { restW: 116, restH: 32, peekW: 300, peekH: 36, openW: 600, homeH: 262, top: 46, side: 24, bottom: 22, tabs: 44 };
-const LEAVE_MS = { home: 450, view: 2500 };
+const LEAVE_MS = { home: 400, view: 1100 };
+let pinned = localStorage.getItem('robo:pinned') === 'on';
+let resizing = null; // { sx, s0 } while the corner grip is dragged
 const PEEK_TO_OPEN_MS = 300;
 
 const views = {};
@@ -159,7 +161,7 @@ const APPS = [
 ];
 
 function viewHeight() {
-  if (view === 'home') return SIZE.homeH + ((window.roboLinks?.get() || []).length ? 30 : 0);
+  if (view === 'home') return SIZE.homeH + ((window.roboLinks?.get() || []).length ? 30 : 0) + (Math.ceil(Math.max(1, homeCards().length + (editing && homeCards().length < 6 ? 1 : 0)) / 3) - 1) * 76;
   const h = views[view]?.height;
   return (typeof h === 'function' ? h() : (h || 196)) + SIZE.tabs;
 }
@@ -178,8 +180,12 @@ function setPhase(next) {
   phase = next;
 }
 
+let viewAt = 0;            // when the current view opened, for the slide-in
+const ripples = [];        // click ripples { x, y, at }
+let tabPillX = null;       // sliding highlight under the active tab
 function openView(name) {
   closeAsk();
+  if (name !== view || phase !== 'open') viewAt = performance.now();
   view = name;
   try { views[name]?.enter?.(); } catch (err) { console.error(err); }
   overSince = leftSince = null;
@@ -187,6 +193,7 @@ function openView(name) {
 }
 
 function collapse() {
+  editing = false; picker = false; dragCard = null;
   closeAsk();
   view = 'home';
   setPhase('rest');
@@ -280,10 +287,18 @@ function topBar(x, w) {
   if (status) {
     ctx.font = `600 10px ${FONT}`;
     const pw = Math.min(200, ctx.measureText(status.text).width + 22);
-    box(x + w - 54 - pw, 8, pw, 20, 10, 'rgba(255,255,255,.08)');
-    text(status.text, x + w - 54 - pw / 2, 22, 10, status.color || '#dce4da', 600, 'center', pw - 14);
+    box(x + w - 78 - pw, 8, pw, 20, 10, 'rgba(255,255,255,.08)');
+    text(status.text, x + w - 78 - pw / 2, 22, 10, status.color || '#dce4da', 600, 'center', pw - 14);
   }
   text('⚙', x + w - 28, 23, 14, '#dce4d9', 600, 'center');
+  // Pin: keeps the island open until unpinned.
+  ctx.save();
+  ctx.translate(x + w - 56, 18);
+  ctx.strokeStyle = pinned ? '#c6e994' : '#8d978a'; ctx.fillStyle = ctx.strokeStyle; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(0, -2, 4, 0, Math.PI * 2); pinned ? ctx.fill() : ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, 8); ctx.stroke();
+  ctx.restore();
+  hit.pin = { x: x + w - 70, y: 2, width: 26, height: 30 };
   hit.settings = { x: x + w - 44, y: 2, width: 32, height: 30 };
 }
 
@@ -296,7 +311,10 @@ function tabBar(x, w, h) {
     ctx.font = `600 10px ${FONT}`;
     const tw = active ? 34 + ctx.measureText(t(label)).width : 30;
     const b = { x: tx, y, width: tw, height: 28 };
-    if (active || inside(pointer.x, pointer.y, b)) box(tx, y, tw, 28, 14, active ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.05)');
+    if (active) {
+      tabPillX = tabPillX == null ? tx : tabPillX + (tx - tabPillX) * 0.22;
+      box(tabPillX, y, tw, 28, 14, 'rgba(255,255,255,.13)');
+    } else if (inside(pointer.x, pointer.y, b)) box(tx, y, tw, 28, 14, 'rgba(255,255,255,.05)');
     text(icon, tx + 15, y + 19, 13, active ? '#fff' : '#aab4a7', 600, 'center');
     if (active) text(label, tx + 28, y + 18, 10, '#fff', 600);
     hit['tab:' + id] = b;
@@ -354,6 +372,14 @@ function homeCard(x, y, w, h, kind) {
     if (d.weather) { const [, icon, label] = d.weatherInfo(d.weather.code); two(`${icon} ${d.weather.temp}°`, `${d.weather.place} · ${t(label)}`); }
     else two(t('Weather'), t('Set a city in Settings'));
     hit['card:weather'] = { x, y, width: w, height: h };
+  } else if (kind === 'system') {
+    const st = window.roboSystem?.().stats;
+    two(st ? `${st.cpu}% CPU` : 'CPU', st ? `RAM ${st.ram}%` : t('Loading…'));
+    if (st) { box(x + 16, y + h - 12, w - 32, 3, 2, 'rgba(255,255,255,.12)'); box(x + 16, y + h - 12, (w - 32) * st.cpu / 100, 3, 2, st.cpu > 80 ? '#ff7b6b' : '#c6e994'); }
+  } else if (kind === 'day') {
+    const now = new Date(), frac = (now.getHours() * 60 + now.getMinutes()) / 1440;
+    two(now.toLocaleDateString(window.__roboLang?.() === 'de' ? 'de-DE' : 'en-GB', { weekday: 'long' }), `${Math.round(frac * 100)}% ${t('of the day')}`);
+    box(x + 16, y + h - 12, w - 32, 3, 2, 'rgba(255,255,255,.12)'); box(x + 16, y + h - 12, (w - 32) * frac, 3, 2, '#8fd3ff');
   } else if (kind === 'calendar') {
     const n = window.roboToday?.().next;
     if (n) two(n.allDay ? t('Today') : new Date(n.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), n.title);
@@ -362,11 +388,32 @@ function homeCard(x, y, w, h, kind) {
   }
 }
 
-// Home: big clock and up to three cards. Display only; everything is set up in the Settings window.
+// Home: big clock plus widgets the user arranges (✎ = edit: drag to move, × to remove, + to add).
+const HOME_KINDS = { agents: 'AI agents', music: 'Now playing', focus: 'Focus timer', weather: 'Weather', calendar: 'Next event', system: 'CPU & RAM', day: 'Day progress' };
+let editing = false, picker = false, dragCard = null; // dragCard: { from, x, y }
+function homeCards() {
+  try { const a = JSON.parse(localStorage.getItem('robo:home-cards')); if (Array.isArray(a)) return a.filter(k => HOME_KINDS[k]).slice(0, 6); } catch {}
+  return ['agents', 'music', 'focus'];
+}
+const saveCards = a => localStorage.setItem('robo:home-cards', JSON.stringify(a));
+let cardSlots = [];
+
 function drawHome(c) {
   const now = new Date();
   const clock = now.toLocaleTimeString(prefOn('clock24') ? 'de-DE' : 'en-US', { hour: '2-digit', minute: '2-digit', hour12: !prefOn('clock24') });
   text(clock, c.x + c.width / 2, c.y + 72, 76, '#fff', 700, 'center');
+  // Seconds ring next to the clock: a quiet live effect.
+  const sec = now.getSeconds() + now.getMilliseconds() / 1000;
+  ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(c.x + c.width - 14, c.y + 46, 8, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#c6e994';
+  ctx.beginPath(); ctx.arc(c.x + c.width - 14, c.y + 46, 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sec / 60); ctx.stroke();
+
+  const eb = { x: c.x, y: c.y + 30, width: editing ? 52 : 26, height: 24 };
+  box(eb.x, eb.y, eb.width, 24, 12, editing ? '#c6e994' : inside(pointer.x, pointer.y, eb) ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.06)');
+  text(editing ? t('Done') : '✎', eb.x + eb.width / 2, eb.y + 16, 11, editing ? '#10160d' : '#dce4da', 700, 'center');
+  hit['home-edit'] = eb;
+
   const links = window.roboLinks?.get() || [];
   let y = c.y + 96;
   if (links.length) {
@@ -380,9 +427,70 @@ function drawHome(c) {
     });
     y += 30;
   }
-  const kinds = ['agents', 'music', 'focus', 'weather', 'calendar'].filter(k => prefOn('card-' + k, ['agents', 'music', 'focus'].includes(k))).slice(0, 3);
-  const gap = 10, cw = (c.width - gap * (kinds.length - 1)) / Math.max(1, kinds.length);
-  kinds.forEach((k, i) => homeCard(c.x + i * (cw + gap), y, cw, 66, k));
+  const kinds = homeCards();
+  const gap = 10, cw = (c.width - gap * 2) / 3, ch = 66;
+  const slot = i => ({ x: c.x + (i % 3) * (cw + gap), y: y + Math.floor(i / 3) * (ch + 10), width: cw, height: ch });
+  cardSlots = kinds.map((_, i) => slot(i));
+  kinds.forEach((k, i) => {
+    if (dragCard?.from === i) return;
+    const r = slot(i);
+    ctx.save();
+    if (editing) { // wiggle like a phone home screen
+      const a = Math.sin(performance.now() / 90 + i * 1.7) * 0.012;
+      ctx.translate(r.x + cw / 2, r.y + ch / 2); ctx.rotate(a); ctx.translate(-(r.x + cw / 2), -(r.y + ch / 2));
+    }
+    homeCard(r.x, r.y, cw, ch, k);
+    if (editing) {
+      box(r.x + cw - 14, r.y - 6, 20, 20, 10, '#ff6b5e');
+      text('×', r.x + cw - 4, r.y + 8, 13, '#fff', 700, 'center');
+      hit['card-x:' + i] = { x: r.x + cw - 16, y: r.y - 8, width: 24, height: 24 };
+    }
+    ctx.restore();
+  });
+  if (editing && kinds.length < 6) {
+    const r = slot(kinds.length);
+    ctx.setLineDash([5, 5]); ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(r.x + 1, r.y + 1, cw - 2, ch - 2, 16); ctx.stroke(); ctx.setLineDash([]);
+    text('+ ' + t('Widget'), r.x + cw / 2, r.y + ch / 2 + 5, 13, '#dce4da', 700, 'center');
+    hit['card-add'] = r;
+  }
+  if (dragCard) {
+    ctx.save(); ctx.globalAlpha = 0.9; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 20;
+    homeCard(pointer.x - dragCard.dx, pointer.y - dragCard.dy, cw, ch, kinds[dragCard.from]);
+    ctx.restore();
+  }
+  if (picker) {
+    const free = Object.keys(HOME_KINDS).filter(k => !kinds.includes(k));
+    box(c.x, c.y + 30, c.width, 60, 16, 'rgba(24,28,24,.97)');
+    let px = c.x + 12;
+    for (const k of free) {
+      ctx.font = `600 11px ${FONT}`;
+      const w = ctx.measureText(t(HOME_KINDS[k])).width + 26;
+      const b = { x: px, y: c.y + 47, width: w, height: 26 };
+      box(b.x, b.y, w, 26, 13, inside(pointer.x, pointer.y, b) ? '#c6e994' : 'rgba(255,255,255,.1)');
+      text(HOME_KINDS[k], b.x + w / 2, b.y + 17, 11, inside(pointer.x, pointer.y, b) ? '#10160d' : '#fff', 600, 'center');
+      hit['pick:' + k] = b;
+      px += w + 6;
+    }
+    if (!free.length) text(t('All widgets are on Home.'), c.x + 16, c.y + 64, 11, '#9aa596', 500);
+  }
+}
+
+// Home edit clicks; returns true when handled.
+function homeEditClick(x, y) {
+  if (inside(x, y, hit['home-edit'])) { editing = !editing; picker = false; sound('click'); return true; }
+  if (!editing) return false;
+  const kinds = homeCards();
+  if (picker) {
+    const k = Object.keys(HOME_KINDS).find(n => inside(x, y, hit['pick:' + n]));
+    if (k) { saveCards([...kinds, k]); sound('click'); }
+    picker = false;
+    return true;
+  }
+  const rm = kinds.findIndex((_, i) => inside(x, y, hit['card-x:' + i]));
+  if (rm >= 0) { kinds.splice(rm, 1); saveCards(kinds); sound('close'); return true; }
+  if (inside(x, y, hit['card-add'])) { picker = true; return true; }
+  return true; // in edit mode cards don't open apps
 }
 
 function drawSmall(x, w, h) {
@@ -435,6 +543,35 @@ function drawFrame(now, dt) {
     ctx.restore();
   }
 
+  // Soft moving aurora inside the open island, plus a thin glowing rim.
+  if (phase === 'open' && prefOn('effects')) {
+    const tnow = performance.now() / 1000;
+    const col = tint || [110, 160, 120];
+    ctx.save();
+    islandPath(x, w, h, shape.r);
+    ctx.clip();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 2; i++) {
+      const ax = x + w * (0.3 + 0.4 * Math.sin(tnow * 0.21 + i * 2.4) * 0.5 + i * 0.4), ay = h * (0.9 + 0.12 * Math.cos(tnow * 0.3 + i));
+      const rg = ctx.createRadialGradient(ax, ay, 0, ax, ay, w * 0.45);
+      rg.addColorStop(0, `rgba(${col.join(',')},0.16)`);
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(x, 0, w, h);
+    }
+    ctx.restore();
+    ctx.save();
+    islandPath(x, w, h, shape.r);
+    const rim = ctx.createLinearGradient(x, 0, x + w, 0);
+    const p = (Math.sin(tnow * 0.8) + 1) / 2;
+    rim.addColorStop(0, 'rgba(255,255,255,0.02)');
+    rim.addColorStop(Math.max(0.01, Math.min(0.99, p)), `rgba(${col.map(v => Math.min(255, v + 90)).join(',')},0.35)`);
+    rim.addColorStop(1, 'rgba(255,255,255,0.02)');
+    ctx.strokeStyle = rim; ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   ctx.save();
   islandPath(x, w, h, shape.r);
   ctx.clip();
@@ -443,11 +580,28 @@ function drawFrame(now, dt) {
     ctx.globalAlpha = openK;
     topBar(x, w);
     tabBar(x, w, h);
+    // Corner grip: drag to make the whole island bigger or smaller.
+    const g = { x: x + w - 34, y: h - 30, width: 18, height: 18 };
+    ctx.strokeStyle = resizing || inside(pointer.x, pointer.y, g) ? '#ffffff' : 'rgba(255,255,255,.28)';
+    ctx.lineWidth = 1.5;
+    for (const o of [5, 10]) { ctx.beginPath(); ctx.moveTo(g.x + 14 - o, g.y + 14); ctx.lineTo(g.x + 14, g.y + 14 - o); ctx.stroke(); }
+    hit.grip = g;
     const c = contentRect();
     ctx.save();
     ctx.beginPath(); ctx.rect(c.x - 16, c.y - 10, c.width + 32, c.height + 20); ctx.clip();
+    // New view slides up and fades in.
+    const k = Math.min(1, (now - viewAt) / 260), ease = 1 - Math.pow(1 - k, 3);
+    ctx.globalAlpha = openK * ease;
+    ctx.translate(0, (1 - ease) * 12);
     try { view === 'home' ? drawHome(c) : views[view]?.draw(c); } catch (err) { console.error(`[view ${view}]`, err); }
     ctx.restore();
+    // Click ripples.
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i], k2 = (now - r.at) / 450;
+      if (k2 >= 1) { ripples.splice(i, 1); continue; }
+      ctx.strokeStyle = `rgba(255,255,255,${0.35 * (1 - k2)})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(r.x, r.y, 6 + k2 * 34, 0, Math.PI * 2); ctx.stroke();
+    }
   } else if (phase !== 'open' || w < 380) {
     const fade = phase === 'boot' ? Math.max(0, Math.min(1, (now - bootAt - 500) / 400)) : Math.max(0, 1 - Math.abs(h - goal().h) / 20);
     ctx.globalAlpha = fade;
@@ -476,7 +630,7 @@ function updateHover(now) {
       if (!peeking) setPhase('rest');
     }
   } else if (phase === 'open') {
-    if (over || askDone) { leftSince = null; return; }
+    if (over || askDone || pinned || resizing) { leftSince = null; return; }
     leftSince ??= now;
     if (now - leftSince > (view === 'home' ? LEAVE_MS.home : LEAVE_MS.view)) collapse();
   }
@@ -485,7 +639,8 @@ function updateHover(now) {
 // Tell main which rect should catch the mouse; everything else clicks through to the desktop.
 let sentRect = '';
 function sendHitRect() {
-  const r = phase === 'boot' ? null : { x: Math.round(island.x - 4), y: 0, width: Math.round(island.width + 8), height: Math.round(island.height + 4) };
+  const r = phase === 'boot' ? null : resizing ? { x: 0, y: 0, width: innerWidth, height: innerHeight }
+    : { x: Math.round(island.x - 4), y: 0, width: Math.round(island.width + 8), height: Math.round(island.height + 4) };
   const key = JSON.stringify(r);
   if (key === sentRect) return;
   sentRect = key;
@@ -496,12 +651,16 @@ function sendHitRect() {
 
 canvas.addEventListener('click', async e => {
   const x = e.clientX, y = e.clientY;
+  if (phase === 'open' && prefOn('effects')) ripples.push({ x, y, at: performance.now() });
   if (phase !== 'open') { if (inside(x, y, island)) openView('home'); return; }
   if (inside(x, y, hit.settings)) { window.robo.openSettings(); collapse(); return; }
+  if (inside(x, y, hit.pin)) { pinned = !pinned; localStorage.setItem('robo:pinned', pinned ? 'on' : 'off'); sound('click'); return; }
+  if (inside(x, y, hit.grip)) return;
   const tab = APPS.find(([id]) => inside(x, y, hit['tab:' + id]));
   if (tab) { sound('click'); openView(tab[0]); return; }
   if (inside(x, y, hit.volume)) { const b = hit.volume; window.robo.volumeSet({ level: Math.round(100 * Math.max(0, Math.min(1, (x - b.x - 4) / (b.width - 8)))) }); return; }
   if (inside(x, y, hit.mute)) { window.robo.volumeSet({ muted: !window.roboVolume().muted }); return; }
+  if (view === 'home' && homeEditClick(x, y)) return;
   if (view === 'home') {
     const links = window.roboLinks?.get() || [];
     const i = links.findIndex((_, n) => inside(x, y, hit['link:' + n]));
@@ -531,9 +690,42 @@ canvas.addEventListener('contextmenu', e => {
 });
 
 // The Settings window shares localStorage; react to its changes.
-addEventListener('storage', e => { if (e.key === 'robo:sound') soundEnabled = e.newValue !== 'off'; });
+addEventListener('storage', e => {
+  if (e.key === 'robo:sound') soundEnabled = e.newValue !== 'off';
+  if (e.key === 'robo:pinned') pinned = e.newValue === 'on';
+});
 
-addEventListener('mousemove', e => { pointer = { x: e.clientX, y: e.clientY, known: true }; });
+addEventListener('mousemove', e => {
+  pointer = { x: e.clientX, y: e.clientY, known: true };
+  if (resizing) {
+    const next = Math.round(Math.min(1.5, Math.max(0.75, resizing.s0 + (e.screenX - resizing.sx) / 700)) * 20) / 20;
+    if (next !== resizing.now) { resizing.now = next; window.robo.setIslandScale(next); }
+  }
+});
+canvas.addEventListener('mousedown', e => {
+  if (phase === 'open' && view === 'home' && editing && !picker) {
+    const i = cardSlots.findIndex(r => inside(e.clientX, e.clientY, r));
+    if (i >= 0 && !inside(e.clientX, e.clientY, hit['card-x:' + i])) dragCard = { from: i, dx: e.clientX - cardSlots[i].x, dy: e.clientY - cardSlots[i].y };
+  }
+  if (phase === 'open' && e.button === 0 && inside(e.clientX, e.clientY, hit.grip)) {
+    const s0 = Number(localStorage.getItem('robo:scale') || 1);
+    resizing = { sx: e.screenX, s0, now: s0 };
+  }
+});
+addEventListener('mouseup', e => {
+  if (dragCard) {
+    const kinds = homeCards();
+    let to = cardSlots.findIndex(r => inside(e.clientX, e.clientY, r));
+    if (to < 0) to = dragCard.from;
+    const [k] = kinds.splice(dragCard.from, 1);
+    kinds.splice(to, 0, k);
+    saveCards(kinds);
+    dragCard = null;
+  }
+  if (!resizing) return;
+  localStorage.setItem('robo:scale', String(resizing.now));
+  resizing = null;
+});
 window.robo.onPointer?.(p => { if (p && Number.isFinite(p.x)) pointer = { x: p.x, y: p.y, known: Boolean(p.inside) }; });
 
 window.robo.onCommand?.(cmd => {

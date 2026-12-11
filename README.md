@@ -18,6 +18,8 @@ No account, no paywall, no telemetry. AI keys you enter stay encrypted on your P
 | Separate settings window | Phone drop over your own Wi-Fi |
 | ![Shortcuts](docs/screenshots/settings-keys.png) | ![Calendar](docs/screenshots/settings-calendar.png) |
 | Every shortcut can be changed | Google Calendar, Outlook or iCloud via iCal |
+| ![Edit Home](docs/screenshots/home-edit.png) | ![AI setup](docs/screenshots/settings-ai.png) |
+| Edit Home: drag, add and remove widgets | AI setup with live model list |
 
 | App | What it does |
 |---|---|
@@ -31,6 +33,8 @@ No account, no paywall, no telemetry. AI keys you enter stay encrypted on your P
 | **AI Setup** | Ollama or LM Studio (local, free), or OpenAI, Anthropic or DeepSeek with your own key. |
 
 **Settings window** (gear icon, or tray → Settings): General, Island (style, size, resting view, cover colour, Robo colour), Home cards and links, Music & Lyrics, Calendar & Weather, **Phone drop**, **Connections** (one-click Claude Code / Codex setup), AI, **Keyboard shortcuts** (all editable), Features (switch off clipboard, pop-ups, battery warning) and About.
+
+**Make it yours:** click ✎ on Home to drag widgets around, remove them (×) or add new ones (AI agents, now playing, focus, weather, next event, CPU & RAM, day progress; up to 6). Drag the corner grip at the bottom right to resize the island, click the pin to keep it open. Synced lyrics show next to a compact player: click a line to jump there. Effects (moving glow, glowing rim, click ripples) can be switched off in Settings → Island.
 
 **Phone drop:** switch it on in Settings, scan the QR code with your phone (same Wi-Fi) and pick files. They land in `Downloads\Island Drop` and on the shelf. Nothing goes through the internet; the link has a new random key each time and only works while drop is on.
 

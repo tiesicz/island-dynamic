@@ -29,6 +29,7 @@ function runShots(island, dir, views, openSettings) {
     await wait(2500);
     await step(90);
     for (const view of views) {
+      if (view.startsWith('eval:')) { await page.executeJavaScript(fs.readFileSync(view.slice(5), 'utf8')); continue; } // dev: run a JS file to set up state
       if (view.startsWith('settings:')) {
         const win = openSettings(view.slice(9));
         await win.webContents.executeJavaScript(`show(${JSON.stringify(view.slice(9))})`).catch(() => {});

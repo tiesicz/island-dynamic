@@ -197,6 +197,17 @@ function setupTodayIPC() {
     save();
     return shelfView();
   });
+  ipcMain.handle('today:clip-remove', (_e, i) => { if (Number.isInteger(i)) clips.splice(i, 1); return clips; });
+  ipcMain.handle('today:clips-clear', () => { clips = []; return clips; });
+  ipcMain.handle('today:shelf-clear', () => { store.shelf = []; save(); return shelfView(); });
+  ipcMain.handle('today:shelf-pick', async () => {
+    const { dialog } = require('electron');
+    const r = await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'] });
+    for (const p of r.canceled ? [] : r.filePaths.slice(0, 20)) if (!store.shelf.includes(p)) store.shelf.unshift(p);
+    store.shelf = store.shelf.slice(0, 24);
+    save();
+    return shelfView();
+  });
   ipcMain.handle('today:shelf-remove', (_e, p) => { store.shelf = store.shelf.filter(x => x !== p); save(); return shelfView(); });
   ipcMain.handle('today:shelf-open', async (_e, p) => {
     if (!store.shelf.includes(p)) return { ok: false, error: 'Not on the shelf' };

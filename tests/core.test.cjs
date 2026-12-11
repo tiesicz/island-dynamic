@@ -113,3 +113,14 @@ test('Claude/Codex connect keeps other settings and is reversible', () => {
   assert.equal(removeCodex(added), toml);
   assert.ok(addCodex('notify = ["other"]\n', 'x').error);
 });
+
+test('API keys are cleaned of quotes, spaces and Bearer prefix', () => {
+  const Module = require('node:module');
+  const orig = Module._load;
+  Module._load = (req, ...a) => (req === 'electron' ? { app: { getPath: () => require('node:os').tmpdir() }, ipcMain: {}, safeStorage: {} } : orig(req, ...a));
+  try {
+    const { cleanKey } = require('../src/main/ai.js');
+    assert.equal(cleanKey(' "Bearer sk-abc123"\n'), 'sk-abc123');
+    assert.equal(cleanKey('sk-ab c\t1'), 'sk-abc1');
+  } finally { Module._load = orig; }
+});

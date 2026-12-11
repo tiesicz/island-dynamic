@@ -6,7 +6,7 @@ const { app, BrowserWindow, screen, desktopCapturer, ipcMain } = require('electr
 const fs = require('node:fs');
 const path = require('node:path');
 
-const BASE = { width: 860, height: 320 };
+const BASE = { width: 860, height: 420 }; // room for two widget rows; transparent and click-through outside the island
 const FLOAT_GAP = 8;
 const PREFS_FILE = () => path.join(app.getPath('userData'), 'window.json');
 
@@ -129,7 +129,7 @@ function createIslandWindow({ root, icon }) {
     state.hitRect = r && ['x', 'y', 'width', 'height'].every(k => Number.isFinite(r[k])) ? r : null;
   });
   ipcMain.on('island:scale', (_e, value) => {
-    const s = [0.85, 1, 1.18].includes(Number(value)) ? Number(value) : 1;
+    const s = Number.isFinite(Number(value)) ? Math.round(Math.min(1.5, Math.max(0.75, Number(value))) * 100) / 100 : 1;
     if (s === state.scale) return;
     state.scale = s;
     place();

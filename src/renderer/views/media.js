@@ -99,6 +99,7 @@
       return;
     }
 
+    if (lyrics.lines.length) return drawWithLyrics(content);
     const size = 104;
     drawCover(x, y + 2, size);
     const tx = x + size + 16, tw = width - size - 16;
@@ -142,6 +143,52 @@
     const line = lyricLine();
     if (line) text('♪ ' + line, x + width / 2, y + 152, 12, ui.C.accent, 600, 'center', width);
     if (message) text(message, x, y + 128, 9, ui.C.danger, 500, 'left', size + 10);
+  }
+
+  // Lyrics layout: compact player on the left, scrolling synced lines on the right.
+  let lyricScroll = 0;
+  function lyricIndex() {
+    const pos = position() + 0.3;
+    let i = -1;
+    for (let n = 0; n < lyrics.lines.length; n++) { if (lyrics.lines[n].t > pos) break; i = n; }
+    return i;
+  }
+  function drawWithLyrics({ x, y, width, height }) {
+    const lw = 200, size = 64;
+    drawCover(x, y + 4, size);
+    drawEqualizer(x + size + 12, y + 14, media.playing);
+    text(media.title || '', x + size + 12, y + 36, 13, '#fff', 700, 'left', lw - size - 14);
+    text(media.artist || '', x + size + 12, y + 53, 10, ui.C.dim, 500, 'left', lw - size - 14);
+    if (media.duration > 0) {
+      const by = y + 88, frac = position() / media.duration;
+      const bar = { x, y: by - 6, width: lw, height: 14 };
+      box(x, by, lw, 3, 2, 'rgba(255,255,255,.18)');
+      box(x, by, Math.max(3, lw * frac), 3, 2, '#fff');
+      if (media.canSeek) hit['m-seek'] = bar;
+      text(fmt(position()), x, by + 17, 9, ui.C.dim);
+      text('-' + fmt(Math.max(0, media.duration - position())), x + lw, by + 17, 9, ui.C.dim, 400, 'right');
+    }
+    const cy = y + 134, cx = x + lw / 2;
+    ui.iconBtn(cx - 46, cy, 14, 'm-prev', '⏮');
+    ui.iconBtn(cx, cy, 18, 'm-toggle', media.playing ? '❚❚' : '▶', true);
+    ui.iconBtn(cx + 46, cy, 14, 'm-next', '⏭');
+
+    // Right: lines glide up; the current one is big and white, the others fade with distance.
+    const rx = x + lw + 28, rw = width - lw - 28, mid = y + Math.min(height, 160) / 2 + 4, gap = 30;
+    const idx = lyricIndex();
+    lyricScroll += (Math.max(0, idx) - lyricScroll) * 0.14;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(rx - 4, y - 4, rw + 8, Math.min(height, 160) + 8); ctx.clip();
+    for (let n = Math.max(0, idx - 3); n < Math.min(lyrics.lines.length, idx + 5); n++) {
+      const d = n - lyricScroll, ly = mid + d * gap;
+      const cur = n === idx;
+      ctx.globalAlpha = Math.max(0, 1 - Math.abs(d) * 0.32) * (cur ? 1 : 0.55);
+      ctx.filter = cur ? 'none' : `blur(${Math.min(2.5, Math.abs(d) * 0.9).toFixed(1)}px)`;
+      text(lyrics.lines[n].text || '♪', rx, ly, cur ? 16 : 13, '#fff', cur ? 700 : 600, 'left', rw);
+      hit['m-line:' + n] = { x: rx, y: ly - 18, width: rw, height: 26 };
+    }
+    ctx.restore();
+    if (message) text(message, x, y + 160, 9, ui.C.danger, 500, 'left', lw);
   }
 
   function drawDevices(content) {
@@ -193,6 +240,8 @@
       media.position = sec; receivedAt = performance.now();
       return true;
     }
+    const line = ui.hitTest(x, y, 'm-line:');
+    if (line !== null && media.canSeek && lyrics.lines[line]) { const sec = lyrics.lines[line].t; window.robo.mediaControl('seek', sec); media.position = sec; receivedAt = performance.now(); return true; }
     if (inside(x, y, hit['m-devices'])) { await loadDevices(); return true; }
     if (inside(x, y, hit['m-mute'])) { const v = window.roboVolume(); window.robo.volumeSet({ muted: !v.muted }); return true; }
     if (inside(x, y, hit['m-vol'])) { const b = hit['m-vol']; window.robo.volumeSet({ level: Math.round(100 * (x - b.x) / b.width) }); return true; }
@@ -246,5 +295,5 @@
     return { dy: -beat * 2.2, sx: 1 + beat * 0.03, sy: 1 - beat * 0.03 };
   };
 
-  window.roboViews.register('media', { height: () => (lyrics.lines.length ? 226 : 196), draw, click, keydown, enter: () => { devices = null; message = ''; } });
+  window.roboViews.register('media', { height: () => (lyrics.lines.length ? 206 : 196), draw, click, keydown, enter: () => { devices = null; message = ''; } });
 })();

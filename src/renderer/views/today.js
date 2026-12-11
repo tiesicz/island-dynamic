@@ -69,11 +69,18 @@
     clips.slice(0, 4).forEach((clip, i) => {
       const b = { x: cx + 6, y: y + 24 + i * 22, width: colW - 12, height: 20 };
       if (inside(pointer.x, pointer.y, b)) box(b.x, b.y, b.width, b.height, 6, '#1a221a');
-      text(clip.replace(/\s+/g, ' '), b.x + 6, b.y + 14, 10, ui.C.text, 400, 'left', b.width - 12);
+      text(clip.replace(/\s+/g, ' '), b.x + 6, b.y + 14, 10, ui.C.text, 400, 'left', b.width - 30);
       hit['t-clip:' + i] = b;
+      const xb = { x: b.x + b.width - 18, y: b.y, width: 16, height: 20 };
+      text('×', xb.x + 8, xb.y + 14, 12, ui.C.dim, 600, 'center');
+      hit['t-unclip:' + i] = xb;
     });
+    if (clips.length) { const cb = { x: cx + colW - 46, y: y + 4, width: 40, height: 18 }; text('Clear', cb.x + 20, cb.y + 13, 9, ui.C.dim, 600, 'center'); hit['t-clips-clear'] = cb; }
     const ty = y + clipH + gap, th = height - clipH - gap;
     card(cx, ty, colW, th, 'FILE TRAY');
+    const ab = { x: cx + colW - (files.length ? 82 : 46), y: ty + 4, width: 40, height: 18 };
+    text('+ Add', ab.x + 20, ab.y + 13, 9, ui.C.accent, 700, 'center'); hit['t-shelf-add'] = ab;
+    if (files.length) { const cb = { x: cx + colW - 46, y: ty + 4, width: 40, height: 18 }; text('Clear', cb.x + 20, cb.y + 13, 9, ui.C.dim, 600, 'center'); hit['t-shelf-clear'] = cb; }
     if (!files.length) text('Drop files on the island', cx + 12, ty + 38, 10, ui.C.faint, 400, 'left', colW - 24);
     files.slice(0, Math.max(1, Math.floor((th - 26) / 20))).forEach((f, i) => {
       const b = { x: cx + 6, y: ty + 22 + i * 20, width: colW - 30, height: 18 };
@@ -106,6 +113,11 @@
       if (value != null) { note = value; await t.todayNote(value); }
       return true;
     }
+    if (inside(x, y, hit['t-clips-clear'])) { clips = await t.clipsClear(); return true; }
+    if (inside(x, y, hit['t-shelf-clear'])) { files = await t.shelfClear(); return true; }
+    if (inside(x, y, hit['t-shelf-add'])) { files = await t.shelfPick(); return true; }
+    const unclip = ui.hitTest(x, y, 't-unclip:');
+    if (unclip != null) { clips = await t.clipRemove(Number(unclip)); return true; }
     const clip = ui.hitTest(x, y, 't-clip:');
     if (clip != null) { await t.clipCopy(Number(clip)); copiedAt = Date.now(); return true; }
     const un = ui.hitTest(x, y, 't-unfile:');
